@@ -1,0 +1,106 @@
+From 9b409e3651440c847dfa043683c587c9474eb801 Mon Sep 17 00:00:00 2001
+From: Jessica Clarke <jrtc27@jrtc27.com>
+Date: Fri, 16 Jan 2026 18:50:43 +0000
+Subject: [PATCH] [ELF][Mips] Fix addend for preemptible static TLS
+
+If the symbol is preemptible the addend should be 0, not our
+definition's VA. Note that by using addAddendOnlyRelocIfNonPreemptible
+the generic Elf_Rel code will ensure the VA is written out as the addend
+if the symbol is non-preemptible, and so writeTo only needs to write out
+the VA in the case that we don't call it (so long as we make sure to
+call relocateAlloc to actually apply any such relocations).
+
+Reviewers: MaskRay
+
+Pull Request: https://github.com/llvm/llvm-project/pull/150729
+
+[moollixx: backport to 22.1.8, applies unchanged (in LLVM 23). TLS GOT entries of
+ exported symbols in a shared object had a symbol relocation and the TLS offset in
+ the slot (Elf_Rel addend) -> TP offset doubled, rustc on mips64 crashed
+ (moollixx #60, notes/bugs/lld-mips-tls-got.md)]
+---
+ lld/ELF/SyntheticSections.cpp | 12 +++++++-----
+ lld/test/ELF/mips-mgot.s      |  2 +-
+ lld/test/ELF/mips-tls-64.s    |  2 +-
+ lld/test/ELF/mips-tls.s       |  2 +-
+ 4 files changed, 10 insertions(+), 8 deletions(-)
+
+diff --git a/lld/ELF/SyntheticSections.cpp b/lld/ELF/SyntheticSections.cpp
+index c81f649861a7..1c3ae0ac48e9 100644
+--- a/lld/ELF/SyntheticSections.cpp
++++ b/lld/ELF/SyntheticSections.cpp
+@@ -1060,8 +1060,8 @@ void MipsGotSection::build() {
+       // for the TP-relative offset as we don't know how much other data will
+       // be allocated before us in the static TLS block.
+       if (s->isPreemptible || ctx.arg.shared)
+-        ctx.mainPart->relaDyn->addReloc(
+-            {ctx.target->tlsGotRel, this, offset, true, *s, 0, R_ABS});
++        ctx.mainPart->relaDyn->addAddendOnlyRelocIfNonPreemptible(
++            ctx.target->tlsGotRel, *this, offset, *s, ctx.target->symbolicRel);
+     }
+     for (std::pair<Symbol *, size_t> &p : got.dynTlsSymbols) {
+       Symbol *s = p.first;
+@@ -1155,6 +1155,7 @@ void MipsGotSection::writeTo(uint8_t *buf) {
+   // if we had to do this.
+   writeUint(ctx, buf + ctx.arg.wordsize,
+             (uint64_t)1 << (ctx.arg.wordsize * 8 - 1));
++  ctx.target->relocateAlloc(*this, buf);
+   for (const FileGot &g : gots) {
+     auto write = [&](size_t i, const Symbol *s, int64_t a) {
+       uint64_t va = a;
+@@ -1184,9 +1185,10 @@ void MipsGotSection::writeTo(uint8_t *buf) {
+         write(p.second, p.first, 0);
+     for (const std::pair<Symbol *, size_t> &p : g.relocs)
+       write(p.second, p.first, 0);
+-    for (const std::pair<Symbol *, size_t> &p : g.tls)
+-      write(p.second, p.first,
+-            p.first->isPreemptible || ctx.arg.shared ? 0 : -0x7000);
++    for (const std::pair<Symbol *, size_t> &p : g.tls) {
++      if (!p.first->isPreemptible && !ctx.arg.shared)
++        write(p.second, p.first, -0x7000);
++    }
+     for (const std::pair<Symbol *, size_t> &p : g.dynTlsSymbols) {
+       if (p.first == nullptr && !ctx.arg.shared)
+         write(p.second, nullptr, 1);
+diff --git a/lld/test/ELF/mips-mgot.s b/lld/test/ELF/mips-mgot.s
+index 6978b5d9623b..67bd5e6619f1 100644
+--- a/lld/test/ELF/mips-mgot.s
++++ b/lld/test/ELF/mips-mgot.s
+@@ -23,7 +23,7 @@
+ 
+ # CHECK:      Contents of section .got:
+ # CHECK-NEXT:  70000 00000000 80000000 [[FOO0]] [[FOO2]]
+-# CHECK-NEXT:  70010 00000000 00000004 00010000 00020000
++# CHECK-NEXT:  70010 00000000 00000000 00010000 00020000
+ # CHECK-NEXT:  70020 00030000 00040000 00050000 00060000
+ # CHECK-NEXT:  70030 00000000 00000000 00000000 00000000
+ # CHECK-NEXT:  70040 00000000 00000000 00000000
+diff --git a/lld/test/ELF/mips-tls-64.s b/lld/test/ELF/mips-tls-64.s
+index 3976b50274be..8a00b93c77e2 100644
+--- a/lld/test/ELF/mips-tls-64.s
++++ b/lld/test/ELF/mips-tls-64.s
+@@ -75,7 +75,7 @@
+ # DIS-SO:      Contents of section .got:
+ # DIS-SO-NEXT:  30000 00000000 00000000 80000000 00000000
+ # DIS-SO-NEXT:  30010 00000000 00000000 00000000 00000000
+-# DIS-SO-NEXT:  30020 00000000 00000004 00000000 00000000
++# DIS-SO-NEXT:  30020 00000000 00000000 00000000 00000000
+ # DIS-SO-NEXT:  30030 00000000 00000000 00000000 00000000
+ # DIS-SO-NEXT:  30040 00000000 00000000 00000000 00000000
+ # DIS-SO-NEXT:  30050 00000000 00000000
+diff --git a/lld/test/ELF/mips-tls.s b/lld/test/ELF/mips-tls.s
+index b98f3bb53d18..804b29cf724d 100644
+--- a/lld/test/ELF/mips-tls.s
++++ b/lld/test/ELF/mips-tls.s
+@@ -71,7 +71,7 @@
+ 
+ # DIS-SO:      Contents of section .got:
+ # DIS-SO-NEXT:  30000 00000000 80000000 00000000 00000000
+-# DIS-SO-NEXT:  30010 00000004 00000000 00000000 00000000
++# DIS-SO-NEXT:  30010 00000000 00000000 00000000 00000000
+ # DIS-SO-NEXT:  30020 00000000 00000000 00000000
+ 
+ # SO:      Relocations [
+-- 
+2.53.0
+
