@@ -31,10 +31,6 @@ RDEPEND="
 		sys-fs/mac-fdisk
 	)"
 
-PATCHES=(
-	"${FILESDIR}/e2fsprogs-1.47.4.patch-lseek-musl.patch"
-)
-
 src_configure() {
 	# ld.gold fails to link yaboot as:
 	#  sorry, I can't find space in second/yaboot.chrp to put the note
