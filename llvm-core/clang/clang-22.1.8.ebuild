@@ -73,6 +73,11 @@ BDEPEND+="
 # Therefore: use llvm-core/clang[${MULTILIB_USEDEP}] only if you need
 # multilib clang* libraries (not runtime, not wrappers).
 
+PATCHES=(
+	# musl MIPS loader names (soft-float, r6, n32), llvm/llvm-project#240826 (LLVM 24)
+	"${FILESDIR}"/${PN}-${PV}-musl-mips-dynamic-linker.patch
+)
+
 src_prepare() {
 	# create extra parent dir for relative CLANG_RESOURCE_DIR access
 	mkdir -p x/y || die

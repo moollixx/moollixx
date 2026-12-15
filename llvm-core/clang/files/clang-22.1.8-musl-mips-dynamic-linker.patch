@@ -1,0 +1,113 @@
+From 16a9ed0cde4f926f20593b371869d18065369b32 Mon Sep 17 00:00:00 2001
+From: Pepper Gray <hello@peppergray.xyz>
+Date: Tue, 10 Nov 2026 13:53:45 +0100
+Subject: [PATCH] [Clang][Driver][MIPS] Fix musl dynamic linker path
+
+Clang's Linux driver selects an incorrect dynamic linker for several
+MIPS musl configurations.
+
+- select the correct musl dynamic linker for MIPS targets
+- add driver tests
+
+Closes: #240798
+Link: https://github.com/llvm/llvm-project/pull/240826 (merged 2026-11-11, not in 23.1.4)
+Signed-off-by: Pepper Gray <hello@peppergray.xyz>
+---
+ clang/lib/Driver/ToolChains/Linux.cpp | 23 ++++++++++++++
+ clang/test/Driver/linux-ld.c          | 44 +++++++++++++++++++++++++++
+ 2 files changed, 67 insertions(+)
+
+diff --git a/clang/lib/Driver/ToolChains/Linux.cpp b/clang/lib/Driver/ToolChains/Linux.cpp
+--- a/clang/lib/Driver/ToolChains/Linux.cpp
++++ b/clang/lib/Driver/ToolChains/Linux.cpp
+@@ -592,6 +592,29 @@
+     case llvm::Triple::x86_64:
+       ArchName = Triple.isX32() ? "x32" : Triple.getArchName().str();
+       break;
++    case llvm::Triple::mips:
++    case llvm::Triple::mipsel:
++    case llvm::Triple::mips64:
++    case llvm::Triple::mips64el: {
++      StringRef CPUName, ABIName;
++      tools::mips::getMipsCPUAndABI(Args, Triple, CPUName, ABIName);
++      if (ABIName == "n32")
++        ArchName = "mipsn32";
++      else if (ABIName == "n64")
++        ArchName = "mips64";
++      else
++        ArchName = "mips";
++      // CPUNames as defined in MipsTargetInfo::getISARev()
++      if (CPUName == "mips32r6" || CPUName == "mips64r6" ||
++          CPUName == "i6400" || CPUName == "i6500")
++        ArchName += "r6";
++      if (Triple.isLittleEndian())
++        ArchName += "el";
++      if (tools::mips::getMipsFloatABI(getDriver(), Args, Triple) ==
++          tools::mips::FloatABI::Soft)
++        ArchName += "-sf";
++      break;
++    }
+     default:
+       ArchName = Triple.getArchName().str();
+     }
+diff --git a/clang/test/Driver/linux-ld.c b/clang/test/Driver/linux-ld.c
+--- a/clang/test/Driver/linux-ld.c
++++ b/clang/test/Driver/linux-ld.c
+@@ -1616,6 +1616,39 @@
+ // RUN:     --target=mips64el-pc-linux-musl \
+ // RUN:   | FileCheck --check-prefix=CHECK-MUSL-MIPS64EL %s
+ // RUN: %clang -### %s -no-pie 2>&1 \
++// RUN:     --target=mips-pc-linux-musl -msoft-float \
++// RUN:   | FileCheck --check-prefix=CHECK-MUSL-MIPS-SF %s
++// RUN: %clang -### %s -no-pie 2>&1 \
++// RUN:     --target=mipsel-pc-linux-musl -mfloat-abi=soft \
++// RUN:   | FileCheck --check-prefix=CHECK-MUSL-MIPSEL-SF %s
++// RUN: %clang -### %s -no-pie 2>&1 \
++// RUN:     --target=mips64-pc-linux-musl -msoft-float \
++// RUN:   | FileCheck --check-prefix=CHECK-MUSL-MIPS64-SF %s
++// RUN: %clang -### %s -no-pie 2>&1 \
++// RUN:     --target=mips64el-pc-linux-musl -mabi=n32 \
++// RUN:   | FileCheck --check-prefix=CHECK-MUSL-MIPSN32EL %s
++// RUN: %clang -### %s -no-pie 2>&1 \
++// RUN:     --target=mips64-pc-linux-muslabin32 \
++// RUN:   | FileCheck --check-prefix=CHECK-MUSL-MIPSN32 %s
++// RUN: %clang -### %s -no-pie 2>&1 \
++// RUN:     --target=mipsisa32r6el-pc-linux-musl \
++// RUN:   | FileCheck --check-prefix=CHECK-MUSL-MIPSR6EL %s
++// RUN: %clang -### %s -no-pie 2>&1 \
++// RUN:     --target=mips-pc-linux-musl -march=mips32r6 \
++// RUN:   | FileCheck --check-prefix=CHECK-MUSL-MIPSR6 %s
++// RUN: %clang -### %s -no-pie 2>&1 \
++// RUN:     --target=mips64el-pc-linux-musl -march=i6400 \
++// RUN:   | FileCheck --check-prefix=CHECK-MUSL-MIPS64R6EL %s
++// RUN: %clang -### %s -no-pie 2>&1 \
++// RUN:     --target=mips64el-pc-linux-musl -march=mips64r6 -mabi=n32 -msoft-float \
++// RUN:   | FileCheck --check-prefix=CHECK-MUSL-MIPSN32R6EL-SF %s
++// RUN: %clang -### %s -no-pie 2>&1 \
++// RUN:     --target=mips64el-pc-linux-musl -mabi=32 \
++// RUN:   | FileCheck --check-prefix=CHECK-MUSL-O32-OVERRIDE %s
++// RUN: %clang -### %s -no-pie 2>&1 \
++// RUN:     --target=mipsisa64r6el-pc-linux-musl -march=mips64r2 \
++// RUN:   | FileCheck --check-prefix=CHECK-MUSL-R2-OVERRIDE %s
++// RUN: %clang -### %s -no-pie 2>&1 \
+ // RUN:     --target=powerpc-pc-linux-musl \
+ // RUN:   | FileCheck --check-prefix=CHECK-MUSL-PPC %s
+ // RUN: %clang -### %s -no-pie 2>&1 \
+@@ -1672,6 +1705,17 @@
+ // CHECK-MUSL-MIPSEL:     "-dynamic-linker" "/lib/ld-musl-mipsel.so.1"
+ // CHECK-MUSL-MIPS64:     "-dynamic-linker" "/lib/ld-musl-mips64.so.1"
+ // CHECK-MUSL-MIPS64EL:   "-dynamic-linker" "/lib/ld-musl-mips64el.so.1"
++// CHECK-MUSL-MIPS-SF:    "-dynamic-linker" "/lib/ld-musl-mips-sf.so.1"
++// CHECK-MUSL-MIPSEL-SF:  "-dynamic-linker" "/lib/ld-musl-mipsel-sf.so.1"
++// CHECK-MUSL-MIPS64-SF:  "-dynamic-linker" "/lib/ld-musl-mips64-sf.so.1"
++// CHECK-MUSL-MIPSN32EL:  "-dynamic-linker" "/lib/ld-musl-mipsn32el.so.1"
++// CHECK-MUSL-MIPSN32:    "-dynamic-linker" "/lib/ld-musl-mipsn32.so.1"
++// CHECK-MUSL-MIPSR6EL:   "-dynamic-linker" "/lib/ld-musl-mipsr6el.so.1"
++// CHECK-MUSL-MIPSR6:     "-dynamic-linker" "/lib/ld-musl-mipsr6.so.1"
++// CHECK-MUSL-MIPS64R6EL: "-dynamic-linker" "/lib/ld-musl-mips64r6el.so.1"
++// CHECK-MUSL-MIPSN32R6EL-SF: "-dynamic-linker" "/lib/ld-musl-mipsn32r6el-sf.so.1"
++// CHECK-MUSL-O32-OVERRIDE:   "-dynamic-linker" "/lib/ld-musl-mipsel.so.1"
++// CHECK-MUSL-R2-OVERRIDE:    "-dynamic-linker" "/lib/ld-musl-mips64el.so.1"
+ // CHECK-MUSL-PPC:        "-dynamic-linker" "/lib/ld-musl-powerpc.so.1"
+ // CHECK-MUSL-PPC64:      "-dynamic-linker" "/lib/ld-musl-powerpc64.so.1"
+ // CHECK-MUSL-PPCSPE:     "-dynamic-linker" "/lib/ld-musl-powerpc-sf.so.1"
