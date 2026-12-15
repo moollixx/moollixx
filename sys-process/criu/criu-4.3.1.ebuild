@@ -17,7 +17,7 @@ SRC_URI="https://github.com/checkpoint-restore/${PN}/archive/v${PV}/${P}.tar.gz"
 LICENSE="GPL-2 LGPL-2.1"
 SLOT="0"
 KEYWORDS="~amd64 ~arm ~arm64 ~loong ~ppc64 ~riscv"
-IUSE="bpf doc gnutls nftables selinux setproctitle static-libs test video_cards_amdgpu"
+IUSE="bpf doc gnutls lz4 nftables selinux setproctitle static-libs test video_cards_amdgpu"
 
 REQUIRED_USE="${PYTHON_REQUIRED_USE}"
 
@@ -32,6 +32,7 @@ COMMON_DEPEND="
 	nftables? ( net-libs/gnutls:= )
 	selinux? ( sys-libs/libselinux:= )
 	setproctitle? ( dev-libs/libbsd:= )
+	lz4? ( app-arch/lz4:= )
 	video_cards_amdgpu? ( x11-libs/libdrm[video_cards_amdgpu] )
 "
 DEPEND="
@@ -57,8 +58,7 @@ PATCHES=(
 	"${FILESDIR}/2.2/criu-2.2-flags.patch"
 	"${FILESDIR}/2.3/criu-2.3-no-git.patch"
 	"${FILESDIR}/criu-3.12-automagic-libbsd.patch"
-	"${FILESDIR}/criu-4.1-no-werror.patch"
-	"${FILESDIR}/criu-4.1-lld_elf_metadata.patch"
+	"${FILESDIR}/criu-4.3.1-no-werror.patch"
 )
 
 FILECAPS=(
@@ -135,6 +135,7 @@ src_configure() {
 	criu_use selinux
 	criu_use bpf
 	criu_use nftables
+	criu_use lz4
 	# TODO: CUDA plugin
 	criu_use video_cards_amdgpu libdrm
 
