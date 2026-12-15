@@ -65,6 +65,8 @@ PDEPEND="
 "
 PATCHES=(
 	"${FILESDIR}/clang-tidy-confusable-chars-gen.patch"
+	# musl has no roundeven*() for the interpreter test, llvm/llvm-project#47657
+	"${FILESDIR}"/${P}-test-interpreter-roundeven-musl.patch
 )
 
 LLVM_COMPONENTS=( llvm cmake third-party )

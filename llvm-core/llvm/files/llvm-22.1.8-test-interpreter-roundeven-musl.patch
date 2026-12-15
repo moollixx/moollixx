@@ -1,0 +1,17 @@
+llvm tests: ExecutionEngine/Interpreter/intrinsics.ll needs roundeven*() in libm
+
+The interpreter lowers llvm.roundeven.f32/f64 to calls of roundevenf()/roundeven()
+and looks them up in the host process: musl (1.2.6) has no roundeven*() (C23),
+"LLVM ERROR: Tried to execute an unknown external function: roundevenf".
+Still the same in llvm-project 23.1.7.
+Issue: https://github.com/llvm/llvm-project/issues/250959 (duplicate of #47657)
+
+--- a/llvm/test/ExecutionEngine/Interpreter/intrinsics.ll
++++ b/llvm/test/ExecutionEngine/Interpreter/intrinsics.ll
+@@ -1,3 +1,5 @@
+ ; RUN: lli -jit-kind=mcjit -O0 -force-interpreter < %s
++; musl has no roundeven*() for the interpreter's external calls
++; UNSUPPORTED: target={{.*-musl.*}}
+ 
+ ; libffi does not support fp128 so we don’t test it
+ declare float  @llvm.sin.f32(float)

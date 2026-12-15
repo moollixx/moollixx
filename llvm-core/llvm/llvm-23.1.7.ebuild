@@ -65,6 +65,8 @@ PDEPEND="
 "
 PATCHES=(
 	"${FILESDIR}/clang-tidy-confusable-chars-gen.patch"
+	# musl has no roundeven*() for the interpreter test, llvm/llvm-project#47657
+	"${FILESDIR}"/${P}-test-interpreter-roundeven-musl.patch
 	# RISC-V/LoongArch -fzero-call-used-regs with frames >= 8KB: SIGSEGV in PEI,
 	# llvm/llvm-project#214147, in release/23.x after 23.1.7 (#251137)
 	"${FILESDIR}"/${P}-pei-zero-call-used-regs.patch
