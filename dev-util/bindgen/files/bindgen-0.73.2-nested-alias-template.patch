@@ -1,0 +1,325 @@
+From f9e03bd5d1a2baabbec927aeff06bd41116bf29b Mon Sep 17 00:00:00 2001
+From: Arthur031221 <levi74108520963@gmail.com>
+Date: Sun, 18 Oct 2026 12:27:35 +0800
+Subject: [PATCH] ir: Don't treat nested alias template instantiations as
+ recursive types
+
+Every instantiation of an alias template shares the template's declaration, so while parsing U<U<int>> the inner U<int> was found on the currently parsed types stack and resolved to the outer type. The instantiation then ended up as its own template argument and codegen recursed until the stack overflowed.
+
+Alias templates cannot refer to themselves, so skip the recursion check for them.
+
+Signed-off-by: Arthur031221 <levi74108520963@gmail.com>
+---
+ CHANGELOG.md                                  |   1 +
+ .../tests/issue-3478-nested-alias-template.rs | 237 ++++++++++++++++++
+ .../issue-3478-nested-alias-template.hpp      |  37 +++
+ bindgen/ir/item.rs                            |   8 +-
+ 4 files changed, 281 insertions(+), 2 deletions(-)
+ create mode 100644 bindgen-tests/tests/expectations/tests/issue-3478-nested-alias-template.rs
+ create mode 100644 bindgen-tests/tests/headers/issue-3478-nested-alias-template.hpp
+
+diff --git a/bindgen-tests/tests/expectations/tests/issue-3478-nested-alias-template.rs b/bindgen-tests/tests/expectations/tests/issue-3478-nested-alias-template.rs
+new file mode 100644
+index 0000000000..a1b037a80f
+--- /dev/null
++++ b/bindgen-tests/tests/expectations/tests/issue-3478-nested-alias-template.rs
+@@ -0,0 +1,237 @@
++#![allow(dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)]
++pub type Wrapper<T> = *mut T;
++pub type Id<T> = T;
++#[repr(C)]
++#[derive(Debug, Copy, Clone)]
++pub struct Holder<T> {
++    pub _phantom_0: ::std::marker::PhantomData<::std::cell::UnsafeCell<T>>,
++    pub value: T,
++}
++impl<T> Default for Holder<T> {
++    fn default() -> Self {
++        let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
++        unsafe {
++            ::std::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
++            s.assume_init()
++        }
++    }
++}
++pub type HolderOf<T> = Holder<T>;
++#[repr(C)]
++#[derive(Debug, Copy, Clone)]
++pub struct Nested {
++    pub a: Id<Id<::std::os::raw::c_int>>,
++    pub b: Wrapper<Wrapper<::std::os::raw::c_char>>,
++    pub c: Id<Wrapper<Id<::std::os::raw::c_int>>>,
++    pub d: Holder<Holder<::std::os::raw::c_int>>,
++}
++#[allow(clippy::unnecessary_operation, clippy::identity_op)]
++const _: () = {
++    ["Size of Nested"][::std::mem::size_of::<Nested>() - 32usize];
++    ["Alignment of Nested"][::std::mem::align_of::<Nested>() - 8usize];
++    ["Offset of field: Nested::a"][::std::mem::offset_of!(Nested, a) - 0usize];
++    ["Offset of field: Nested::b"][::std::mem::offset_of!(Nested, b) - 8usize];
++    ["Offset of field: Nested::c"][::std::mem::offset_of!(Nested, c) - 16usize];
++    ["Offset of field: Nested::d"][::std::mem::offset_of!(Nested, d) - 24usize];
++};
++impl Default for Nested {
++    fn default() -> Self {
++        let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
++        unsafe {
++            ::std::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
++            s.assume_init()
++        }
++    }
++}
++#[repr(C)]
++#[derive(Debug, Copy, Clone)]
++pub struct Generic<T> {
++    pub _phantom_0: ::std::marker::PhantomData<::std::cell::UnsafeCell<T>>,
++    pub x: Id<Id<T>>,
++}
++impl<T> Default for Generic<T> {
++    fn default() -> Self {
++        let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
++        unsafe {
++            ::std::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
++            s.assume_init()
++        }
++    }
++}
++#[repr(C)]
++#[derive(Debug, Copy, Clone)]
++pub struct Outer {
++    pub m: Outer_Member<Outer_Member<::std::os::raw::c_int>>,
++}
++pub type Outer_Member<T> = T;
++#[allow(clippy::unnecessary_operation, clippy::identity_op)]
++const _: () = {
++    ["Size of Outer"][::std::mem::size_of::<Outer>() - 4usize];
++    ["Alignment of Outer"][::std::mem::align_of::<Outer>() - 4usize];
++    ["Offset of field: Outer::m"][::std::mem::offset_of!(Outer, m) - 0usize];
++};
++impl Default for Outer {
++    fn default() -> Self {
++        let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
++        unsafe {
++            ::std::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
++            s.assume_init()
++        }
++    }
++}
++#[repr(C)]
++#[derive(Debug, Copy, Clone)]
++pub struct Anonymous {
++    pub chars: Wrapper<Wrapper<Wrapper<::std::os::raw::c_char>>>,
++    pub size: ::std::os::raw::c_int,
++}
++#[allow(clippy::unnecessary_operation, clippy::identity_op)]
++const _: () = {
++    ["Size of Anonymous"][::std::mem::size_of::<Anonymous>() - 16usize];
++    ["Alignment of Anonymous"][::std::mem::align_of::<Anonymous>() - 8usize];
++    [
++        "Offset of field: Anonymous::chars",
++    ][::std::mem::offset_of!(Anonymous, chars) - 0usize];
++    [
++        "Offset of field: Anonymous::size",
++    ][::std::mem::offset_of!(Anonymous, size) - 8usize];
++};
++impl Default for Anonymous {
++    fn default() -> Self {
++        let mut s = ::std::mem::MaybeUninit::<Self>::uninit();
++        unsafe {
++            ::std::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
++            s.assume_init()
++        }
++    }
++}
++#[allow(clippy::unnecessary_operation, clippy::identity_op)]
++const _: () = {
++    [
++        "Size of template specialization: Id_open0_Id_open1_int_close1_close0",
++    ][::std::mem::size_of::<Id<Id<::std::os::raw::c_int>>>() - 4usize];
++    [
++        "Align of template specialization: Id_open0_Id_open1_int_close1_close0",
++    ][::std::mem::align_of::<Id<Id<::std::os::raw::c_int>>>() - 4usize];
++};
++#[allow(clippy::unnecessary_operation, clippy::identity_op)]
++const _: () = {
++    [
++        "Size of template specialization: Id_open0_int_close0",
++    ][::std::mem::size_of::<Id<::std::os::raw::c_int>>() - 4usize];
++    [
++        "Align of template specialization: Id_open0_int_close0",
++    ][::std::mem::align_of::<Id<::std::os::raw::c_int>>() - 4usize];
++};
++#[allow(clippy::unnecessary_operation, clippy::identity_op)]
++const _: () = {
++    [
++        "Size of template specialization: Wrapper_open0_Wrapper_open1_char_close1_close0",
++    ][::std::mem::size_of::<Wrapper<Wrapper<::std::os::raw::c_char>>>() - 8usize];
++    [
++        "Align of template specialization: Wrapper_open0_Wrapper_open1_char_close1_close0",
++    ][::std::mem::align_of::<Wrapper<Wrapper<::std::os::raw::c_char>>>() - 8usize];
++};
++#[allow(clippy::unnecessary_operation, clippy::identity_op)]
++const _: () = {
++    [
++        "Size of template specialization: Wrapper_open0_char_close0",
++    ][::std::mem::size_of::<Wrapper<::std::os::raw::c_char>>() - 8usize];
++    [
++        "Align of template specialization: Wrapper_open0_char_close0",
++    ][::std::mem::align_of::<Wrapper<::std::os::raw::c_char>>() - 8usize];
++};
++#[allow(clippy::unnecessary_operation, clippy::identity_op)]
++const _: () = {
++    [
++        "Size of template specialization: Id_open0_Wrapper_open1_Id_open2_int_close2_close1_close0",
++    ][::std::mem::size_of::<Id<Wrapper<Id<::std::os::raw::c_int>>>>() - 8usize];
++    [
++        "Align of template specialization: Id_open0_Wrapper_open1_Id_open2_int_close2_close1_close0",
++    ][::std::mem::align_of::<Id<Wrapper<Id<::std::os::raw::c_int>>>>() - 8usize];
++};
++#[allow(clippy::unnecessary_operation, clippy::identity_op)]
++const _: () = {
++    [
++        "Size of template specialization: Wrapper_open0_Id_open1_int_close1_close0",
++    ][::std::mem::size_of::<Wrapper<Id<::std::os::raw::c_int>>>() - 8usize];
++    [
++        "Align of template specialization: Wrapper_open0_Id_open1_int_close1_close0",
++    ][::std::mem::align_of::<Wrapper<Id<::std::os::raw::c_int>>>() - 8usize];
++};
++#[allow(clippy::unnecessary_operation, clippy::identity_op)]
++const _: () = {
++    [
++        "Size of template specialization: Id_open0_int_close0",
++    ][::std::mem::size_of::<Id<::std::os::raw::c_int>>() - 4usize];
++    [
++        "Align of template specialization: Id_open0_int_close0",
++    ][::std::mem::align_of::<Id<::std::os::raw::c_int>>() - 4usize];
++};
++#[allow(clippy::unnecessary_operation, clippy::identity_op)]
++const _: () = {
++    [
++        "Size of template specialization: Holder_open0_Holder_open1_int_close1_close0",
++    ][::std::mem::size_of::<Holder<Holder<::std::os::raw::c_int>>>() - 4usize];
++    [
++        "Align of template specialization: Holder_open0_Holder_open1_int_close1_close0",
++    ][::std::mem::align_of::<Holder<Holder<::std::os::raw::c_int>>>() - 4usize];
++};
++#[allow(clippy::unnecessary_operation, clippy::identity_op)]
++const _: () = {
++    [
++        "Size of template specialization: Holder_open0_int_close0",
++    ][::std::mem::size_of::<Holder<::std::os::raw::c_int>>() - 4usize];
++    [
++        "Align of template specialization: Holder_open0_int_close0",
++    ][::std::mem::align_of::<Holder<::std::os::raw::c_int>>() - 4usize];
++};
++#[allow(clippy::unnecessary_operation, clippy::identity_op)]
++const _: () = {
++    [
++        "Size of template specialization: Outer_Member_open0_Outer_Member_open1_int_close1_close0",
++    ][::std::mem::size_of::<Outer_Member<Outer_Member<::std::os::raw::c_int>>>()
++        - 4usize];
++    [
++        "Align of template specialization: Outer_Member_open0_Outer_Member_open1_int_close1_close0",
++    ][::std::mem::align_of::<Outer_Member<Outer_Member<::std::os::raw::c_int>>>()
++        - 4usize];
++};
++#[allow(clippy::unnecessary_operation, clippy::identity_op)]
++const _: () = {
++    [
++        "Size of template specialization: Outer_Member_open0_int_close0",
++    ][::std::mem::size_of::<Outer_Member<::std::os::raw::c_int>>() - 4usize];
++    [
++        "Align of template specialization: Outer_Member_open0_int_close0",
++    ][::std::mem::align_of::<Outer_Member<::std::os::raw::c_int>>() - 4usize];
++};
++#[allow(clippy::unnecessary_operation, clippy::identity_op)]
++const _: () = {
++    [
++        "Size of template specialization: Wrapper_open0_Wrapper_open1_Wrapper_open2_char_close2_close1_close0",
++    ][::std::mem::size_of::<Wrapper<Wrapper<Wrapper<::std::os::raw::c_char>>>>()
++        - 8usize];
++    [
++        "Align of template specialization: Wrapper_open0_Wrapper_open1_Wrapper_open2_char_close2_close1_close0",
++    ][::std::mem::align_of::<Wrapper<Wrapper<Wrapper<::std::os::raw::c_char>>>>()
++        - 8usize];
++};
++#[allow(clippy::unnecessary_operation, clippy::identity_op)]
++const _: () = {
++    [
++        "Size of template specialization: Wrapper_open0_Wrapper_open1_char_close1_close0",
++    ][::std::mem::size_of::<Wrapper<Wrapper<::std::os::raw::c_char>>>() - 8usize];
++    [
++        "Align of template specialization: Wrapper_open0_Wrapper_open1_char_close1_close0",
++    ][::std::mem::align_of::<Wrapper<Wrapper<::std::os::raw::c_char>>>() - 8usize];
++};
++#[allow(clippy::unnecessary_operation, clippy::identity_op)]
++const _: () = {
++    [
++        "Size of template specialization: Wrapper_open0_char_close0",
++    ][::std::mem::size_of::<Wrapper<::std::os::raw::c_char>>() - 8usize];
++    [
++        "Align of template specialization: Wrapper_open0_char_close0",
++    ][::std::mem::align_of::<Wrapper<::std::os::raw::c_char>>() - 8usize];
++};
+diff --git a/bindgen-tests/tests/headers/issue-3478-nested-alias-template.hpp b/bindgen-tests/tests/headers/issue-3478-nested-alias-template.hpp
+new file mode 100644
+index 0000000000..cae50a0ca4
+--- /dev/null
++++ b/bindgen-tests/tests/headers/issue-3478-nested-alias-template.hpp
+@@ -0,0 +1,37 @@
++template <typename T>
++using Wrapper = T*;
++
++template <typename T>
++using Id = T;
++
++template <typename T>
++struct Holder {
++    T value;
++};
++
++template <typename T>
++using HolderOf = Holder<T>;
++
++struct Nested {
++    Id<Id<int>> a;
++    Wrapper<Wrapper<char>> b;
++    Id<Wrapper<Id<int>>> c;
++    HolderOf<HolderOf<int>> d;
++};
++
++template <typename T>
++struct Generic {
++    Id<Id<T>> x;
++};
++
++struct Outer {
++    template <typename T>
++    using Member = T;
++
++    Member<Member<int>> m;
++};
++
++typedef struct {
++    Wrapper<Wrapper<Wrapper<char>>> chars;
++    int size;
++} Anonymous;
+diff --git a/bindgen/ir/item.rs b/bindgen/ir/item.rs
+index 6e26c937db..cb637a8a6c 100644
+--- a/bindgen/ir/item.rs
++++ b/bindgen/ir/item.rs
+@@ -1642,8 +1642,12 @@ impl Item {
+             return Ok(ty);
+         }
+ 
+-        // First, check we're not recursing.
+-        let mut valid_decl = decl.kind() != CXCursor_NoDeclFound;
++        // First, check we're not recursing. Instantiations of an alias
++        // template share the template's declaration, so `U<int>` inside
++        // `U<U<int>>` would be mistaken for the outer type. Alias templates
++        // can't be recursive, so skip them.
++        let mut valid_decl = decl.kind() != CXCursor_NoDeclFound &&
++            decl.kind() != CXCursor_TypeAliasTemplateDecl;
+         let declaration_to_look_for = if valid_decl {
+             decl.canonical()
+         } else if location.kind() == CXCursor_ClassTemplate {
