@@ -1,0 +1,52 @@
+musl: libfakeroot_time64_entry.c defines the stat64/lstat64/fstat64/fstatat64
+wrappers whenever NO_WRAP_*_SYMBOL is unset, but WRAP_<F> and <F>_ARG only exist
+when configure found the function (configure.ac defines both together). On
+musl it finds none of them:
+  error: expected ';' after top level declarator
+    extern int WRAP_LSTAT64 LSTAT64_ARG (int ver, const char *file_name, void *st);
+Guard each wrapper on both macros; nothing changes where they are defined (glibc).
+
+Based on FreeBSD ports security/fakeroot/files/patch-libfakeroot_time64_entry.c
+(guards on WRAP_<F> only).
+Bug: https://bugs.gentoo.org/988469
+Upstream: fixed differently on main by bd2d1896 ("NetBSD fixes", HAVE_<F> checks),
+not released; it adds no configure check for fstat64.
+
+--- a/libfakeroot_time64_entry.c
++++ b/libfakeroot_time64_entry.c
+@@ -64,7 +64,7 @@
+     }
+   #endif
+ 
+-    #ifndef NO_WRAP_LSTAT64_SYMBOL
++    #if defined(WRAP_LSTAT64) && defined(LSTAT64_ARG) && !defined(NO_WRAP_LSTAT64_SYMBOL)
+     extern int WRAP_LSTAT64 LSTAT64_ARG (int ver, const char *file_name, void *st);
+ 
+     /* glibc exports both lstat64 and __xstat64 */
+@@ -72,7 +72,7 @@
+        return WRAP_LSTAT64 LSTAT64_ARG(_STAT_VER, file_name, st);
+     }
+     #endif
+-    #ifndef NO_WRAP_STAT64_SYMBOL
++    #if defined(WRAP_STAT64) && defined(STAT64_ARG) && !defined(NO_WRAP_STAT64_SYMBOL)
+     extern int WRAP_STAT64 STAT64_ARG(int ver, const char *file_name, void *st);
+ 
+     /* glibc exports both stat64 and __xstat64 */
+@@ -80,7 +80,7 @@
+        return WRAP_STAT64 STAT64_ARG(_STAT_VER, file_name, st);
+     }
+     #endif
+-    #ifndef NO_WRAP_FSTAT64_SYMBOL
++    #if defined(WRAP_FSTAT64) && defined(FSTAT64_ARG) && !defined(NO_WRAP_FSTAT64_SYMBOL)
+     extern int WRAP_FSTAT64 FSTAT64_ARG(int ver, int fd, void *st);
+ 
+     /* glibc exports both fstat64 and __fxstat64 */
+@@ -89,7 +89,7 @@
+     }
+     #endif
+ 
+-    #if defined(HAVE_FSTATAT) && !defined(NO_WRAP_FSTATAT64_SYMBOL)
++    #if defined(HAVE_FSTATAT) && defined(WRAP_FSTATAT64) && defined(FSTATAT64_ARG) && !defined(NO_WRAP_FSTATAT64_SYMBOL)
+     extern int WRAP_FSTATAT64 FSTATAT64_ARG(int ver, int dir_fd, const char *path, void *st, int flags);
+ 
+     /* glibc exports both fstatat64 and __fxstatat64 */
