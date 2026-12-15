@@ -1,0 +1,18 @@
+user-record-nss.c is used by userdb.c unconditionally: -Dnss-elogind=false fails to link
+(undefined nss_user_record_by_name, ...). Build it always, only the nss module is optional.
+Bug: https://bugs.gentoo.org/976820
+
+--- a/src/shared/meson.build	2026-10-27 13:09:44.809964272 +0100
++++ b/src/shared/meson.build	2026-10-27 13:09:44.835541989 +0100
+@@ -279,9 +279,8 @@
+         'xml.c',
+ )
+ 
+-if get_option('nss-elogind') != false
+-	shared_sources += files('user-record-nss.c')
+-endif
++# userdb.c needs the nss record helpers with and without the nss module
++shared_sources += files('user-record-nss.c')
+ 
+ #endif // 0
+ 
