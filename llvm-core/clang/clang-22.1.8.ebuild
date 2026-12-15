@@ -76,6 +76,8 @@ BDEPEND+="
 PATCHES=(
 	# musl MIPS loader names (soft-float, r6, n32), llvm/llvm-project#240826 (LLVM 24)
 	"${FILESDIR}"/${PN}-${PV}-musl-mips-dynamic-linker.patch
+	# clang-tidy test vs musl's stddef.h, hunk of llvm/llvm-project#185442 (in 23.1.4)
+	"${FILESDIR}"/${PN}-${PV}-tidy-test-musl-stddef.patch
 )
 
 src_prepare() {

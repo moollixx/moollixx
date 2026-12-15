@@ -1,0 +1,28 @@
+From 2c1594a258d92f28e8b90b96e3ca12c55ab44eef Mon Sep 17 00:00:00 2001
+From: Baranov Victor <bar.victor.2002@gmail.com>
+Date: Mon, 9 Mar 2026 23:04:21 +0300
+Subject: [PATCH] [clang-tidy][NFC] Implicitly add checkers/Inputs/Headers as
+ system headers in tests (#185442)
+
+
+[moollixx: only the restrict-system-libc-headers.cpp hunk of this commit (in 23.1.4).
+ <stddef.h> -> <stdatomic.h>: for musl triples clang puts the resource dir after
+ /usr/include, musl's own stddef.h trips the check; musl has no stdatomic.h]
+---
+ .../checkers/llvmlibc/restrict-system-libc-headers.cpp          | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/clang-tools-extra/test/clang-tidy/checkers/llvmlibc/restrict-system-libc-headers.cpp b/clang-tools-extra/test/clang-tidy/checkers/llvmlibc/restrict-system-libc-headers.cpp
+index cf27ccbd270c..cb71d5321a08 100644
+--- a/clang-tools-extra/test/clang-tidy/checkers/llvmlibc/restrict-system-libc-headers.cpp
++++ b/clang-tools-extra/test/clang-tidy/checkers/llvmlibc/restrict-system-libc-headers.cpp
+@@ -9,5 +9,5 @@
+ #include "string.h"
+ // CHECK-MESSAGES: :[[@LINE-1]]:1: warning: system include string.h not allowed
+ #include "stdatomic.h"
+-#include <stddef.h>
++#include <stdatomic.h>
+ // Compiler provided headers should not throw warnings.
+-- 
+2.53.0
+
