@@ -1,0 +1,42 @@
+Upstream: https://github.com/gentoo/sandbox/pull/50 (bug 978656)
+local.mk hunk (EXTRA_DIST only) dropped to not trigger automake rebuild rules.
+
+From 6ccf2203f00bc118096a1049d08a947fc1072c18 Mon Sep 17 00:00:00 2001
+From: Mike Gilbert <floppym@gentoo.org>
+Date: Thu, 22 Oct 2026 22:09:02 -0400
+Subject: [PATCH] libsandbox: prevent musl headers from mangling wrapper symbol
+ names
+
+Bug: https://bugs.gentoo.org/978656
+Signed-off-by: Mike Gilbert <floppym@gentoo.org>
+---
+ libsandbox/bits/alltypes.h | 5 +++++
+ libsandbox/local.mk        | 1 +
+ libsandbox/wrappers.c      | 2 ++
+ 3 files changed, 8 insertions(+)
+ create mode 100644 libsandbox/bits/alltypes.h
+
+diff --git a/libsandbox/bits/alltypes.h b/libsandbox/bits/alltypes.h
+new file mode 100644
+index 0000000..129c7de
+--- /dev/null
++++ b/libsandbox/bits/alltypes.h
+@@ -0,0 +1,5 @@
++#include_next <bits/alltypes.h>
++#ifdef SB_WRAPPER_SOURCE
++/* Prevent musl headers from mangling wrapper symbol names, bug 978656 */
++#undef _REDIR_TIME64
++#endif
+diff --git a/libsandbox/wrappers.c b/libsandbox/wrappers.c
+index b4092e8..95aae69 100644
+--- a/libsandbox/wrappers.c
++++ b/libsandbox/wrappers.c
+@@ -14,6 +14,8 @@
+ #undef _TIME_BITS
+ #define _LARGEFILE64_SOURCE
+ 
++#define SB_WRAPPER_SOURCE
++
+ #include "headers.h"
+ #include "sbutil.h"
+ #include "libsandbox.h"

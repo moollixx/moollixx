@@ -29,7 +29,8 @@ RDEPEND="!<sys-apps/file-5.44-r1"
 BDEPEND="app-arch/xz-utils"
 
 PATCHES=(
-	"${FILESDIR}"/musl32_time64.patch
+	# https://bugs.gentoo.org/978656
+	"${FILESDIR}"/${P}-musl-time64-symbols.patch
 )
 
 has sandbox_death_notice ${EBUILD_DEATH_HOOKS} || EBUILD_DEATH_HOOKS+=" sandbox_death_notice"
